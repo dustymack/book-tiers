@@ -69,6 +69,7 @@ main{padding-block:18px 40px}
 .empty{padding:40px 0;color:var(--mute)}
 dialog{border:0;border-radius:16px;padding:0;max-width:min(720px,94vw);width:100%;background:var(--card);color:var(--ink);box-shadow:0 20px 60px #0008}
 .rc{cursor:default;grid-template-columns:1fr}.rc .gl{margin-top:8px;align-items:center}.wb{margin-left:auto;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}.wb[aria-pressed=true]{background:var(--A);color:#000}
+.why{font-weight:600;color:var(--ink);margin:4px 0 0}
 .getit{margin:10px 0;display:grid;gap:6px}.gi{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;background:#0001;border-radius:10px;padding:8px 10px}.gl{display:flex;gap:10px;flex-wrap:wrap}.gl a{font-weight:600}
 dialog::backdrop{background:#0009}
 .dg{display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px;padding:22px}
@@ -100,7 +101,7 @@ a{color:inherit}
 <select id="genre" aria-label="Genre"><option value="">All genres</option></select>
 <select id="who" aria-label="Who's looking"></select>
 <select id="rankby" aria-label="Ranks shown"><option value="dad">Dad's ranks</option><option value="me">My ranks</option></select>
-<select id="view" aria-label="View"><option value="board">Tier board</option><option value="list">List with descriptions</option><option value="soon">Coming soon</option><option value="recs">Recommended next</option></select>
+<select id="view" aria-label="View"><option value="board">Tier board</option><option value="list">List with descriptions</option><option value="soon">Coming soon</option><option value="recs">Recommended next</option><option value="foryou">For you</option></select>
 </div>
 <div class="chips" id="chips"></div>
 <div class="legend">
@@ -162,6 +163,7 @@ function render(){
   $('#hint').hidden=false;
   $('#hint').textContent=isDad()?'Drag a cover to another row to change its tier, or tap it for more options.':(f.rankby==='me'?`${me()}'s ranks. Drag a cover to another row to rank it your way. Dashed covers still show Dad's rank.`:`Showing Dad's ranks. Tap a cover to mark it read or want to read, or switch to "My ranks" to rank them yourself.`);
   if(f.view==='recs'){renderRecs();return}
+  if(f.view==='foryou'){renderForYou();return}
   const list=data.map(eff).filter(pass);
   $('#count').textContent=`${list.length} of ${data.length} shown`;
   if(!list.length){$('#out').innerHTML='<p class="empty">Nothing matches. Try clearing the search or a filter.</p>';return}
@@ -181,15 +183,55 @@ function render(){
     $('#out').innerHTML='<div class="list">'+list.sort((a,b)=>o.indexOf(a.tier)-o.indexOf(b.tier)||rank(b)-rank(a)).map(d=>`<button class="it" data-id="${d.id}">${art(d)}<span><h3>${esc(d.t)}</h3><span class="by">${esc(d.a)}</span><span class="tags"><span class="tag t" style="background:var(--${d.tier})">${d.tier==='U'?'Unranked':d.tier+' tier'}${d.src==='guess'?' (guess)':''}</span>${d.read?'<span class="tag rdt">Read</span>':d.want?'<span class="tag wtt">Want to read</span>':''}${d.st==='dropped'?`<span class="tag dr">${esc(d.note||'Dropped')}</span>`:d.note?`<span class="tag">${esc(d.note)}</span>`:''}${d.grown?'<span class="tag gr">Grown-up content</span>':''}</span><p>${esc(d.d)}</p></span></button>`).join('')+'</div>';
   }}
 function others(id){return readers.filter(r=>r!=='Dad').map(r=>[r,mk(r,id)]).filter(([r,m])=>m.read||m.tier||m.want)}
+function recCard(r,why){const w=r=>!!mk(me(),r.id).want,sq=r=>encodeURIComponent(r.title+' '+r.author);
+  return `<div class="it rc"><span><h3>${esc(r.title)}</h3><span class="by">${esc(r.author)}</span><span class="tags">${r.top?'<span class="tag t" style="background:var(--S)">Top pick</span>':''}${r.rating?`<span class="tag">★ ${r.rating.toFixed(2)} on Goodreads</span>`:''}<span class="tag">${/^\d+$/.test(r.books)?esc(r.books)+(r.books==='1'?' book':' books'):esc(r.books)}</span><span class="tag">${esc(r.status)}</span><span class="tag${/^Grown-up/.test(r.grown)?' gr':''}">${esc(r.grown)}</span>${/OWNED on Audible/.test(r.flags)?'<span class="tag">In our Audible library</span>':''}</span>
+  ${why?`<p class="why">${esc(why)}</p>`:''}<p>${esc(r.desc)}</p>${r.like?`<p class="note">Because Dad liked ${esc(r.like)}</p>`:''}${isDad()&&r.flags?`<p class="note"><i>${esc(r.flags)}</i></p>`:''}
+  <div class="gl">${r.url&&/^https:\/\//.test(r.url)?`<a href="${esc(r.url)}" target="_blank" rel="noopener">Goodreads</a>`:''}<a href="https://www.audible.com/search?keywords=${sq(r)}" target="_blank" rel="noopener">Audible</a><a href="https://www.amazon.com/s?k=${sq(r)}&i=digital-text" target="_blank" rel="noopener">Kindle</a>
+  <button class="wb" data-rec="${esc(r.id)}" aria-pressed="${w(r)}">${w(r)?'✓ '+(isDad()?'On my list':'Want to read'):'Want to read'}</button></div></span></div>`}
+const GROUPG={'Progression fantasy & LitRPG':['Litrpg','Fantasy','Magic','Progression'],'Epic & classic fantasy':['Epic Fantasy','High Fantasy','Fantasy','Magic'],'Science fiction':['Science Fiction','Space Opera','Science Fiction Fantasy'],'For the boys':['Young Adult','Adventure','Fantasy','Middle Grade'],'Historical fiction':['Historical Fiction','Historical'],'Christian fantasy':['Christian','Christian Fiction','Fantasy'],'Urban fantasy':['Urban Fantasy','Fantasy']};
+const TW={S:3,A:2,B:1,C:0,D:-1,U:0};
+const norm=t=>String(t||'').toLowerCase().replace(/\(.*?\)/g,'').replace(/^the /,'').replace(/[^a-z0-9]+/g,' ').trim();
+function forYou(){
+  const p=me(),M=marks[p]||{},byT={};data.forEach(d=>byT[norm(d.t)]=d);
+  const gc={};data.forEach(d=>d.g.forEach(g=>gc[g]=(gc[g]||0)+1));
+  const idf=g=>1/Math.log(2+(gc[g]||0));
+  // seeds: what this reader liked. A boy's own S/A, or read ones weighted by Dad's tier when he hasn't ranked them.
+  const seeds=[];
+  data.forEach(d=>{const m=isDad()?{tier:mk('Dad',d.id).tier||d.tier}:M[d.id]||{};let w=0;
+    if(m.tier)w=TW[m.tier]; else if(m.read)w=Math.max(0,TW[d.tier]||0)*0.5;
+    if(isDad()&&!(d.n>0))w=0;
+    if(w>0)seeds.push([d,w])});
+  const prof={},auth={};seeds.forEach(([d,w])=>{d.g.forEach(g=>prof[g]=(prof[g]||0)+w*idf(g));auth[d.a]=(auth[d.a]||0)+w});
+  const pmax=Math.max(1e-9,...Object.values(prof));
+  const fit=gs=>{let v=0;gs.forEach(g=>v+=(prof[g]||0)/pmax);return Math.min(3,v)};
+  const near=gs=>{let best=null,bv=0;seeds.forEach(([d,w])=>{const v=w*d.g.filter(g=>gs.includes(g)).reduce((a,g)=>a+idf(g),0);if(v>bv){bv=v;best=d}});return best};
+  const out=[],personal=seeds.length>0;
+  if(!isDad())data.forEach(d=>{const m=M[d.id]||{},x=eff(d);if(m.read||!d.s||d.kind==='nonfic'||(TW[d.tier]||0)<1)return;if(f.kid&&d.grown)return;
+    if(d.g.some(g=>/Nonfiction|Theology|Religion|Christianity|Self Help/.test(g))&&!d.g.includes('Fantasy'))return;
+    let sc=TW[d.tier]*1.2+fit(d.g)+(auth[d.a]?1.5:0)+(m.want?2:0);const nb=near(d.g);
+    const why=auth[d.a]?`Same author as one you liked`:nb&&personal?`Because you liked ${nb.t}`:`Dad's ${d.tier} tier`;
+    out.push({kind:'d',d:x,sc,why})});
+  recs.forEach(r=>{if(r.for&&r.for!==p)return;if(f.kid&&/^Grown-up/.test(r.grown))return;const m=M[r.id]||{};if(m.read)return;
+    const likes=String(r.like||'').split(/,\s*/).map(t=>byT[norm(t.replace(/\s*\([SABCDU]\)\s*$/,''))]).filter(Boolean);
+    const gs=[...new Set([...(GROUPG[r.group]||[]),...likes.flatMap(d=>d.g)])];
+    const hit=likes.map(d=>[d,seeds.find(([s])=>s.id===d.id)]).filter(x=>x[1]).sort((a,b)=>b[1][1]-a[1][1]);
+    let sc=1.5+(r.top?1:0)+fit(gs)+(hit.length?2+hit[0][1][1]:0)+(r.for?4:0)+(m.want?2:0)+((r.rating||4)-4)*2;
+    const why=r.for?`Picked for ${p}`:hit.length?`Because you liked ${hit[0][0].t}`:`New to all of us`;
+    out.push({kind:'r',r,sc,why})});
+  return {list:out.sort((a,b)=>b.sc-a.sc).slice(0,36),personal}}
+function renderForYou(){
+  const {list,personal}=forYou(),q=f.q.toLowerCase();
+  const xs=list.filter(x=>!q||(x.kind==='d'?x.d.t+' '+x.d.a:x.r.title+' '+x.r.author).toLowerCase().includes(q));
+  $('#out').innerHTML=(personal?'':`<p class="empty">${isDad()?'':'Mark the series you have read and give your favorites an S or A (switch to "My ranks"), and this list will fit you better. For now it leans on Dad\'s favorites.'}</p>`)+
+    `<div class="list">${xs.map(x=>x.kind==='r'?recCard(x.r,x.why):`<button class="it" data-id="${x.d.id}">${art(x.d)}<span><h3>${esc(x.d.t)}</h3><span class="by">${esc(x.d.a)}</span><span class="tags"><span class="tag t" style="background:var(--${x.d.dadTier})">Dad: ${x.d.dadTier} tier</span>${x.d.want?'<span class="tag wtt">Want to read</span>':''}${x.d.og?`<span class="tag">${x.d.og==='ongoing'?'Ongoing':'Complete'}</span>`:''}${x.d.grown?'<span class="tag gr">Grown-up content</span>':''}</span><p class="why">${esc(x.why)}</p><p>${esc(x.d.d)}</p></span></button>`).join('')}</div>`;
+  $('#count').textContent=`Top ${xs.length} picks for ${isDad()?'you':me()}`;
+  $('#hint').textContent=isDad()?'New series for you, from the recommendations, ranked by what you liked most.':`Picked for ${me()} from Dad's books and the recommendations. It changes as ${me()} marks and ranks books.`}
 function renderRecs(){
   const q=f.q.toLowerCase();
   const xs=recs.filter(r=>(!f.kid||!/^Grown-up/.test(r.grown))&&(!q||(r.title+' '+r.author+' '+r.group+' '+r.desc+' '+r.like).toLowerCase().includes(q)));
   const w=r=>!!mk(me(),r.id).want, groups=[...new Set(xs.map(r=>r.group))];
   const sq=r=>encodeURIComponent(r.title+' '+r.author);
-  const card=r=>`<div class="it rc"><span><h3>${esc(r.title)}</h3><span class="by">${esc(r.author)}</span><span class="tags">${r.top?'<span class="tag t" style="background:var(--S)">Top pick</span>':''}${r.rating?`<span class="tag">★ ${r.rating.toFixed(2)} on Goodreads</span>`:''}<span class="tag">${/^\d+$/.test(r.books)?esc(r.books)+(r.books==='1'?' book':' books'):esc(r.books)}</span><span class="tag">${esc(r.status)}</span><span class="tag${/^Grown-up/.test(r.grown)?' gr':''}">${esc(r.grown)}</span>${/OWNED on Audible/.test(r.flags)?'<span class="tag">In our Audible library</span>':''}</span>
-  <p>${esc(r.desc)}</p>${r.like?`<p class="note">Because Dad liked ${esc(r.like)}</p>`:''}${isDad()&&r.flags?`<p class="note"><i>${esc(r.flags)}</i></p>`:''}
-  <div class="gl">${r.url&&/^https:\/\//.test(r.url)?`<a href="${esc(r.url)}" target="_blank" rel="noopener">Goodreads</a>`:''}<a href="https://www.audible.com/search?keywords=${sq(r)}" target="_blank" rel="noopener">Audible</a><a href="https://www.amazon.com/s?k=${sq(r)}&i=digital-text" target="_blank" rel="noopener">Kindle</a>
-  <button class="wb" data-rec="${esc(r.id)}" aria-pressed="${w(r)}">${w(r)?'✓ '+(isDad()?'On my list':'Want to read'):'Want to read'}</button></div></span></div>`;
+  const card=r=>recCard(r);
   const mine=xs.filter(w);
   $('#out').innerHTML=(mine.length?`<h2 class="sh">${isDad()?'Your':esc(me())+"'s"} want-to-read list</h2><div class="list">${mine.map(card).join('')}</div>`:'')+
     groups.map(g=>`<h2 class="sh">${esc(g)}</h2><div class="list">${xs.filter(r=>r.group===g).sort((a,b)=>b.top-a.top||b.rating-a.rating).map(card).join('')}</div>`).join('')||'<p class="empty">No recommendations match.</p>';
